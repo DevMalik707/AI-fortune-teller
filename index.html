@@ -1,0 +1,470 @@
+    <!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AI Fortune Teller: Foresight (Minimax)</title>
+  <link href="https://fonts.googleapis.com/css2?family=VT323&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+  <style>
+    :root{
+      --bg:#0a0f14; --fg:#c9ffe9; --accent:#00ffb3;
+      --good:#79ffa7; --bad:#ff6b8a; --card:#0d141b;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0; background: radial-gradient(1200px 600px at 50% 0%, #101823 0%, #0a0f14 60%, #05080b 100%);
+      color:var(--fg); font-family:"Share Tech Mono", monospace; letter-spacing:.3px;
+    }
+    .crt{max-width:1000px; margin:28px auto; padding:24px 24px 32px; background:#0b1219;
+      border-radius:18px; border:1px solid rgba(0,255,179,.25); position:relative;
+      box-shadow:0 0 0 2px rgba(0,255,179,.06) inset, 0 0 40px rgba(0,255,179,.12), 0 0 120px rgba(0,255,179,.08);
+      isolation:isolate;
+    }
+    .crt:before{content:""; position:absolute; inset:0; border-radius:18px; pointer-events:none; opacity:.25;
+      background: repeating-linear-gradient(180deg, rgba(255,255,255,0.04) 0 2px, transparent 2px 4px); mix-blend-mode:overlay;
+    }
+    .title{font-family:"VT323", monospace; font-size:44px; margin:0 0 6px; color:var(--accent);
+      text-shadow:0 0 10px rgba(0,255,179,.7), 0 0 30px rgba(0,255,179,.25); text-align:center}
+    .subtitle{text-align:center; opacity:.85; margin-bottom:18px; font-size:14px}
+    .grid{display:grid; gap:14px; grid-template-columns:1.1fr .9fr}
+    @media (max-width:900px){.grid{grid-template-columns:1fr}}
+    .card{background:linear-gradient(180deg, rgba(0,255,179,.06), rgba(0,0,0,.18)); border:1px solid rgba(0,255,179,.22);
+      border-radius:16px; padding:14px 14px 16px; box-shadow:0 6px 22px rgba(0,255,179,.08)}
+    .card h3{margin:4px 0 10px; color:var(--accent); font-size:18px}
+    .controls{display:grid; gap:10px}
+    .row{display:flex; gap:8px; align-items:center; flex-wrap:wrap}
+    input[type="text"]{width:100%; padding:10px 12px; border-radius:12px; border:1px solid rgba(0,255,179,.25); background:#091017; color:var(--fg)}
+    label{font-size:13px; opacity:.9}
+    .hint{opacity:.75; font-size:12px}
+    .tog{display:flex; align-items:center; gap:8px}
+    button{
+      background: radial-gradient(120% 180% at 50% -20%, rgba(0,255,179,.35) 0%, rgba(0,255,179,.15) 70%, rgba(0,0,0,.4) 100%);
+      border:1px solid rgba(0,255,179,.35); color:var(--fg); padding:10px 14px; border-radius:12px; cursor:pointer;
+      letter-spacing:.5px; transition:transform .07s ease, box-shadow .2s ease, border-color .2s ease; box-shadow:0 0 16px rgba(0,255,179,.12)
+    }
+    button:hover{transform:translateY(-1px); box-shadow:0 10px 26px rgba(0,255,179,.18)}
+    .scoreRow{display:grid; grid-template-columns:1fr auto; gap:10px; align-items:center}
+    .val{min-width:60px; text-align:right}
+    .bar{height:10px; background:#0c141c; border:1px solid rgba(0,255,179,.25); border-radius:10px; overflow:hidden}
+    .bar > span{display:block; height:100%; width:0%; transition:width .7s cubic-bezier(.22,.98,.24,.99);
+      background:linear-gradient(90deg, rgba(121,255,167,.95), rgba(0,255,179,.85)); box-shadow:0 0 16px rgba(0,255,179,.4) inset}
+    .output{background:#061018; border:1px dashed rgba(0,255,179,.3); border-radius:12px; min-height:170px; padding:12px;
+      overflow:auto; white-space:pre-wrap; font-size:14px; line-height:1.3; text-shadow:0 0 6px rgba(0,255,179,.3)}
+    .tree{font-size:13px; line-height:1.35; padding:10px 12px; border-radius:12px;
+      background:linear-gradient(180deg, rgba(0,255,179,.06), rgba(0,0,0,.14)); border:1px solid rgba(0,255,179,.2);
+      overflow:auto; max-height:320px}
+    .small{font-size:12px} .muted{opacity:.75}
+    .sep{height:1px; background:rgba(0,255,179,.18); margin:10px 0}
+    .badge{display:inline-block; padding:2px 6px; border-radius:999px; border:1px solid rgba(0,255,179,.35); font-size:12px; margin-left:6px; opacity:.9}
+    .cleanHide .treeExplain, .cleanHide .help, .cleanHide .hint, .cleanHide .tog{display:none}
+    .footer{opacity:.7; text-align:center; font-size:12px; margin-top:10px}
+  </style>
+</head>
+<body>
+  <main class="crt" id="app">
+    <h1 class="title">AI Fortune Teller <span class="badge">Minimax</span></h1>
+    <div class="subtitle help">"See two futures. Pick the wiser path." — Frontend-only • JS Minimax • GitHub Pages</div>
+
+    <div class="grid">
+      <!-- LEFT -->
+      <section class="card">
+        <h3>Ask Anything (use <code>or</code>)</h3>
+        <div class="controls">
+          <div class="row">
+            <input id="question" type="text" placeholder="e.g. pizza or jogging / cry or smile / study or Netflix" />
+            <button id="go">🔮 Consult</button>
+          </div>
+          <div class="row">
+            <label class="tog"><input type="checkbox" id="chaos"> Add "mystic chaos" (tiny randomness)</label>
+            <label class="tog"><input type="checkbox" id="showTree" checked> Show minimax tree</label>
+            <label class="tog"><input type="checkbox" id="clean"> Clean Shot Mode (for screenshot)</label>
+          </div>
+          <div class="hint">Format: <strong>option A or option B</strong>. The AI infers consequences, builds a game tree (You → Fate → You), and picks the optimal future via Minimax.</div>
+        </div>
+
+        <div class="sep"></div>
+
+        <h3>Foresight Verdict</h3>
+        <div class="scoreRow"><div id="leftLabel">—</div><div class="val" id="leftScore">0</div></div>
+        <div class="bar"><span id="leftBar"></span></div>
+        <div class="scoreRow" style="margin-top:10px"><div id="rightLabel">—</div><div class="val" id="rightScore">0</div></div>
+        <div class="bar"><span id="rightBar"></span></div>
+
+        <div class="sep"></div>
+        <div class="output" id="verdict">Type two options with "or", then press 🔮 Consult.</div>
+      </section>
+
+      <!-- RIGHT -->
+      <section class="card">
+        <h3>Minimax "Thought Process"</h3>
+        <div class="tree" id="tree">Run the simulation to see the game tree.</div>
+        <div class="sep"></div>
+        <div class="small muted treeExplain">
+          <strong>How it works:</strong> You (MAX) choose. Fate (MIN) picks the worst consequence of that choice.
+          You (MAX) react to mitigate or amplify. We score leaves using a utility over <em>health, happiness, energy, money, success, time, stress</em>,
+          then backpropagate with Minimax to decide at the root.
+        </div>
+      </section>
+    </div>
+
+    <div class="footer help">Built for "Foresight" Mini Hackathon • Solo • No clones • Vote by 👍</div>
+  </main>
+
+  <script>
+  // =========================
+  //  Minimax Fortune Teller
+  //  Frontend-only (HTML/CSS/JS)
+  // =========================
+
+  // Tunable utility weights (clear connection to evaluation function)
+  const WEIGHTS = { health:1.2, happiness:1.0, energy:0.9, money:0.8, success:1.1, time:0.7, stress:-1.0 };
+
+  // Keyword → effect hints (works with "any" input; falls back gracefully)
+  // (Effects are small so Fate/Responses and Minimax still matter.)
+  const HINTS = [
+    { keys:["pizza","burger","fries","cake","snack","eat"], delta:{ happiness:+3, health:-1, money:-1, energy:-1 } },
+    { keys:["jog","run","gym","workout","exercise"], delta:{ health:+3, happiness:+1, energy:+1, time:-1 } },
+    { keys:["study","homework","revise","learn","read"], delta:{ success:+3, happiness:-1, energy:-1, time:-1 } },
+    { keys:["sleep","nap","rest"], delta:{ energy:+2, time:-1, health:+1 } },
+    { keys:["coffee","tea","caffeine","espresso"], delta:{ energy:+2, money:-1, time:-0.5 } },
+    { keys:["game","gaming","play","netflix","movie","youtube","scroll","tiktok","instagram"], delta:{ happiness:+2, time:-2, success:-1, energy:-1 } },
+    { keys:["text","message","chat","dm","call"], delta:{ happiness:+1, stress:+1, time:-0.5 } },
+    { keys:["buy","shop","purchase","order"], delta:{ happiness:+1, money:-3 } },
+    { keys:["save","invest","budget"], delta:{ money:+2, success:+1, time:-0.5 } },
+    { keys:["work","code","build","project","write"], delta:{ success:+3, energy:-1, happiness:-1, time:-1 } },
+    { keys:["clean","tidy","organize"], delta:{ success:+1, happiness:+1, time:-1 } },
+    { keys:["cry"], delta:{ happiness:-1, stress:+1 } },
+    { keys:["smile","laugh","joy"], delta:{ happiness:+2, stress:-1 } },
+    { keys:["meditate","prayer","pray","breathe"], delta:{ happiness:+1, stress:-2, energy:+1 } },
+    { keys:["party","club","dance"], delta:{ happiness:+3, energy:-2, money:-2, time:-2 } },
+  ];
+
+  const metricList = Object.keys(WEIGHTS);
+
+  // ---------- Utility scoring ----------
+  function scoreDelta(delta, chaos=0){
+    let s = 0;
+    for(const k of metricList){
+      const w = WEIGHTS[k] ?? 1;
+      s += w * (delta?.[k] ?? 0);
+    }
+    if(chaos){ s += (Math.random()*2-1)*chaos; }
+    return s;
+  }
+  function fmt(n){ const sign = n>0?"+":""; return sign + n.toFixed(2); }
+  function pct(a,b){ const max = Math.max(Math.abs(a), Math.abs(b), 1); return Math.max(0, Math.min(100, 50 + (a/max)*50)); }
+
+  // ---------- Parse input ----------
+  function splitOptions(q){
+    const parts = q.toLowerCase().split(/\s+or\s+/);
+    if(parts.length<2) return null;
+    return [parts[0].trim(), parts.slice(1).join(" or ").trim()]; // handle extra "or" gracefully
+  }
+
+  function inferDeltaFor(text){
+    let delta = {};
+    for(const hint of HINTS){
+      if(hint.keys.some(k => text.includes(k))){ // contains keyword
+        for(const k in hint.delta){
+          delta[k] = (delta[k] ?? 0) + hint.delta[k];
+        }
+      }
+    }
+    // Soft fallback so anything works
+    if(Object.keys(delta).length===0){
+      delta = { happiness:+0.5 };
+    }
+    return delta;
+  }
+
+  // ---------- Dynamic tree builder ----------
+  // We build: Action (MAX) -> Fate Event (MIN) -> Your Response (MAX)
+  function makeScenario(optionText){
+    // Immediate effect from keyword inference
+    const immediate = inferDeltaFor(optionText);
+
+    // Build two fate events: one "good tilt", one "bad tilt"
+    const tilt = scoreDelta(immediate) >= 0 ? "pos" : "neg";
+    const goodEvent = makeEvent(optionText, true);
+    const badEvent  = makeEvent(optionText, false);
+
+    return {
+      label: prettify(optionText),
+      immediate,
+      events: tilt==="pos" ? [goodEvent, badEvent] : [badEvent, goodEvent]
+    };
+  }
+
+  function makeEvent(optionText, isGood){
+    const base = inferDeltaFor(optionText);
+    const scale = isGood ? 0.8 : -0.8;
+    const evDelta = multiplyDelta(base, scale);
+
+    const goodName = randomOf([
+      "Lucky Break", "Perfect Timing", "Momentum Boost", "Serendipity", "Runner's High", "Clarity Hits", "Perfect Power-Up"
+    ]);
+    const badName = randomOf([
+      "Unexpected Setback", "Distraction Storm", "Energy Dip", "Regret Wave", "Awkward Twist", "Minor Mishap", "Procrastination Trap"
+    ]);
+
+    // Responses: mitigate or amplify
+    const mitigate = { label: randomOf(["Mitigate", "Course Correct", "Recover Smartly", "Hydrate & Focus", "Tactical Pause"]),
+                       delta: multiplyDelta(evDelta, -0.6) };
+    const amplify  = { label: randomOf(["Lean Into It", "Double Down", "YOLO", "Push Through", "Ride the Wave"]),
+                       delta: multiplyDelta(evDelta, +0.5) };
+
+    return {
+      label: (isGood ? goodName : badName),
+      delta: evDelta,
+      responses: isGood ? [amplify, mitigate] : [mitigate, amplify] // MIN will pick worst among these later
+    };
+  }
+
+  function multiplyDelta(delta, k){
+    const out = {};
+    for(const m of metricList){ if(delta[m]) out[m] = +(delta[m]*k); }
+    // add small flavor to diversify
+    if(k>0 && !out.happiness) out.happiness = +0.5;
+    if(k<0 && !out.stress) out.stress = +1;
+    return out;
+  }
+
+  function prettify(t){ return t.replace(/\b\w/g, c=>c.toUpperCase()); }
+  function randomOf(arr){ return arr[Math.floor(Math.random()*arr.length)] }
+
+  // Build full tree from two options
+  function buildTree(optA, optB){
+    const root = { label:"ROOT", delta:{}, depth:0, children:[] };
+    for(const opt of [optA, optB]){
+      const action = makeScenario(opt);
+      const actNode = { label: action.label, delta: action.immediate, depth:1, who:"MAX", children:[] };
+      for(const ev of action.events){
+        const evNode = { label: ev.label, delta: ev.delta, depth:2, who:"MIN", children:[] };
+        for(const r of ev.responses){
+          const respNode = { label: r.label, delta: r.delta, depth:3, who:"MAX", children:[] };
+          evNode.children.push(respNode);
+        }
+        actNode.children.push(evNode);
+      }
+      root.children.push(actNode);
+    }
+    return root;
+  }
+
+  // ---------- Minimax ----------
+  function minimax(node, maximizing=true, chaos=0){
+    const local = scoreDelta(node.delta, chaos);
+    if(!node.children || node.children.length===0){
+      return { score: local, path:[node] };
+    }
+    if(maximizing){
+      let best = { score: -Infinity, path:[] };
+      for(const child of node.children){
+        const r = minimax(child, false, chaos);
+        const total = local + r.score;
+        if(total > best.score) best = { score: total, path:[node].concat(r.path) };
+      }
+      return best;
+    }else{
+      let best = { score: +Infinity, path:[] };
+      for(const child of node.children){
+        const r = minimax(child, true, chaos);
+        const total = local + r.score;
+        if(total < best.score) best = { score: total, path:[node].concat(r.path) };
+      }
+      return best;
+    }
+  }
+
+  function evaluateTwoOptions(optA, optB, chaos){
+    const tree = buildTree(optA, optB);
+    const actions = tree.children; // 2
+    const results = actions.map(branch => {
+      const res = minimax(branch, false, chaos); // next turn is MIN (Fate)
+      return { action: branch.label, score: res.score, path: res.path };
+    });
+    return { tree, results };
+  }
+
+  // ---------- Render helpers ----------
+  function renderTree(root){
+    function walk(node, prefix="", isLast=true){
+      const local = scoreDelta(node.delta, 0);
+      const tag = local>=0 ? "🟢" : "🔻";
+      const line = `${prefix}${prefix? (isLast?"└─ ":"├─ "):""}${node.label}  ${tag} ${fmt(local)}`;
+      let out = line + "\n";
+      if(node.children && node.children.length){
+        const nextPrefix = prefix + (prefix? (isLast?"   ":"│  "):"");
+        node.children.forEach((c, i)=>{ out += walk(c, nextPrefix, i===node.children.length-1); });
+      }
+      return out;
+    }
+    let txt = "";
+    root.children.forEach((c, i)=>{ txt += walk(c, "", i===root.children.length-1) + "\n"; });
+    txt += `\nLegend: Each node shows its immediate utility. Minimax sums along paths (with MAX/MIN turns) to choose the best root action.\n`;
+    return txt;
+  }
+
+  function typeOut(el, text, speed=12){
+    el.textContent = "";
+    let i=0; const t = setInterval(()=>{ el.textContent += text.charAt(i++); if(i>=text.length) clearInterval(t); }, speed);
+  }
+
+  // ---------- Future Advice Generator ----------
+  function generateFutureAdvice(bestPath, score){
+    const [choice, fateEvent, response] = bestPath;
+    const isPositive = score >= 0;
+    
+    // Analyze metrics
+    const immediate = inferDeltaFor(choice.label.toLowerCase());
+    const fateEffect = inferDeltaFor(fateEvent.label.toLowerCase());
+    const responseEffect = inferDeltaFor(response.label.toLowerCase());
+    
+    // Generate advice based on metrics
+    const advicePoints = [];
+    
+    if(immediate.health > 0) advicePoints.push("This choice will boost your physical wellbeing");
+    if(immediate.health < 0) advicePoints.push("Be mindful of potential health impacts");
+    
+    if(immediate.happiness > 0) advicePoints.push("This path brings joy and satisfaction");
+    if(immediate.happiness < 0) advicePoints.push("Short-term happiness might dip but long-term gains await");
+    
+    if(immediate.success > 0) advicePoints.push("Your future self will thank you for this productive choice");
+    if(immediate.success < 0) advicePoints.push("Consider balancing this with productive activities later");
+    
+    if(fateEffect.stress > 0) advicePoints.push("Fate may bring challenges - stay resilient");
+    if(fateEffect.stress < 0) advicePoints.push("The universe seems aligned to reduce your stress");
+    
+    if(responseEffect.energy > 0) advicePoints.push("Your planned response will recharge your energy");
+    if(responseEffect.energy < 0) advicePoints.push("Prepare for some energy drain and plan recovery time");
+    
+    // Generate future prediction
+    const predictions = [
+      "The stars align favorably for this path in about 2 weeks",
+      "You'll encounter a key opportunity related to this choice within a month",
+      "This decision will create positive ripple effects for 3-6 months",
+      "You'll meet someone important who will appreciate this choice",
+      "This path leads to unexpected creative inspiration soon",
+      "Your future self will look back at this as a turning point",
+      "This choice will open doors you can't currently foresee"
+    ];
+    
+    const warnings = [
+      "Be prepared for minor setbacks around the 2-week mark",
+      "Stay flexible as circumstances may change unexpectedly",
+      "Don't overcommit - leave room for adjustments",
+      "Watch for signs of burnout if pursuing intensely",
+      "Balance this with other life priorities"
+    ];
+    
+    // Compose the future reading
+    let reading = `🔮 Future Vision for "${choice.label}" 🔮\n\n`;
+    reading += `Immediate Effects:\n${Object.entries(immediate).map(([k,v]) => `• ${k}: ${v>0?'+':''}${v}`).join('\n')}\n\n`;
+    reading += `Fate's Intervention:\n"${fateEvent.label}" will bring:\n${Object.entries(fateEffect).map(([k,v]) => `• ${k}: ${v>0?'+':''}${v}`).join('\n')}\n\n`;
+    reading += `Your Response:\n"${response.label}" will create:\n${Object.entries(responseEffect).map(([k,v]) => `• ${k}: ${v>0?'+':''}${v}`).join('\n')}\n\n`;
+    reading += `Key Insights:\n`;
+    reading += advicePoints.map(a => `✓ ${a}`).join('\n');
+    reading += `\n\nFuture Prediction:\n✨ ${randomOf(predictions)}\n`;
+    if(!isPositive) reading += `⚠️ Note: ${randomOf(warnings)}\n`;
+    reading += `\nFinal Advice: ${getFinalAdvice(choice.label, score)}`;
+    
+    return reading;
+  }
+  
+  function getFinalAdvice(choice, score){
+    const positiveAdvice = [
+      `"${choice}" is strongly recommended. Commit fully and trust the process.`,
+      `"${choice}" aligns with your best future. Start today with small steps.`,
+      `The universe confirms "${choice}" is your optimal path forward.`,
+      `"${choice}" will lead to growth. Approach with confidence and joy.`,
+      `Your future self applauds this choice of "${choice}". Begin with enthusiasm.`
+    ];
+    
+    const neutralAdvice = [
+      `"${choice}" is a reasonable option, but stay open to adjustments.`,
+      `"${choice}" shows potential - try it but monitor results carefully.`,
+      `This path of "${choice}" is acceptable but not extraordinary.`,
+      `"${choice}" may work, but remain flexible to change course.`,
+      `The future is unclear - "${choice}" could go either way. Proceed cautiously.`
+    ];
+    
+    const negativeAdvice = [
+      `"${choice}" carries risks. Consider alternatives or prepare defenses.`,
+      `This path of "${choice}" may lead to challenges. Have backup plans.`,
+      `"${choice}" isn't ideal long-term. Limit exposure if you proceed.`,
+      `The future warns against "${choice}". Strongly consider other options.`,
+      `"${choice}" appears problematic. Only proceed with safeguards.`
+    ];
+    
+    if(score > 2) return randomOf(positiveAdvice);
+    if(score > -1) return randomOf(neutralAdvice);
+    return randomOf(negativeAdvice);
+  }
+
+  // ---------- UI wiring ----------
+  const $ = s => document.querySelector(s);
+  const qEl = $('#question'), goEl = $('#go'), chaosEl = $('#chaos'), treeChk = $('#showTree'), cleanEl = $('#clean');
+  const leftLabel = $('#leftLabel'), rightLabel = $('#rightLabel'), leftScore = $('#leftScore'), rightScore = $('#rightScore');
+  const leftBar = $('#leftBar'), rightBar = $('#rightBar'); const verdictEl = $('#verdict'), treeEl = $('#tree'); const app = $('#app');
+
+  cleanEl.addEventListener('change', ()=>{ app.classList.toggle('cleanHide', cleanEl.checked); });
+
+  function setBars(L, R){
+    leftBar.style.width = pct(L, R) + "%";
+    rightBar.style.width = pct(R, L) + "%";
+  }
+
+  function run(){
+    const raw = qEl.value.trim();
+    const opts = splitOptions(raw);
+    if(!opts){ typeOut(verdictEl, "Please use the format: option A or option B"); return; }
+    const [A, B] = opts;
+    const chaos = chaosEl.checked ? 0.8 : 0;
+
+    const { tree, results } = evaluateTwoOptions(A, B, chaos);
+    const [L, R] = results;
+
+    leftLabel.textContent = L.action;
+    rightLabel.textContent = R.action;
+    leftScore.textContent = fmt(L.score);
+    rightScore.textContent = fmt(R.score);
+    setBars(L.score, R.score);
+
+    const best = (L.score >= R.score) ? L : R;
+    const path = best.path.map(n=>n.label);
+
+    const explain = [
+      "🔮 Consulting the future...",
+      "",
+      generateFutureAdvice(best.path, best.score),
+      "",
+      `Best path for you:`,
+      `→ ${path[0]}  (your move)`,
+      `→ ${path[1]}  (fate reacts)`,
+      `→ ${path[2]}  (your response)`,
+      "",
+      `Final score: ${fmt(best.score)}  ${best.score>=0? "✅ net positive":"⚠️ net negative"}`,
+      "",
+      `Verdict: ${L.score===R.score ? "It's a tie — fate is fickle!" : "Pick **"+best.action+"**"}`,
+      "",
+      `Tip: toggle "mystic chaos" for slightly different futures.`
+    ].join("\n");
+
+    typeOut(verdictEl, explain);
+
+    if(treeChk.checked){
+      treeEl.textContent = renderTree(tree);
+    }else{
+      treeEl.textContent = "Tree hidden. Enable the checkbox to show it again.";
+    }
+  }
+
+  goEl.addEventListener('click', run);
+  qEl.addEventListener('keydown', (e)=>{ if(e.key==='Enter') run(); });
+
+  // Default example in the box (you can type anything)
+  qEl.value = "pizza or jogging";
+  </script>
+</body>
+</html>
