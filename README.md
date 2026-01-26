@@ -35,10 +35,6 @@ No extra setup needed. Just open in a browser or use GitHub Pages.
 
 ---
 
-## 📸 Screenshot (Optional)
-_Add a screenshot here once your GitHub Pages site is live!_
-
----
 
 ## 🙌 Credits
 Built for fun with ❤️ using the Minimax algorithm.
